@@ -1,0 +1,16 @@
+{
+  "id": "siciliana-najdorf",
+  "nombre": "Defensa Siciliana (Najdorf)",
+  "activa": false,
+  "moves": [
+    "e4",
+    "c5",
+    "Nf3",
+    "d6",
+    "c3",
+    "Nf6",
+    "h3",
+    "Nc6",
+    "Bd3"
+  ]
+}

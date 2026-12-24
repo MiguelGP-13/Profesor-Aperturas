@@ -1,0 +1,13 @@
+{
+  "activa": false,
+  "moves": [
+    "e4",
+    "e5",
+    "Nf3",
+    "Nc6",
+    "Bc4",
+    "Bc5"
+  ],
+  "nombre": "Apertura Italiana (Giuoco Piano)",
+  "id": "italiana-giuoco-piano"
+}

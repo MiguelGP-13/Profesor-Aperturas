@@ -1,0 +1,22 @@
+{
+  "id": "ruy-lopez-clasica",
+  "nombre": "Ruy Lopez (Clasica)",
+  "activa": true,
+  "moves": [
+    "e4",
+    "e5",
+    "Nf3",
+    "Nc6",
+    "Bb5",
+    "a6",
+    "Ba4",
+    "Nf6",
+    "O-O",
+    "Nxe4",
+    "Re1",
+    "Nd6",
+    "Bxc6",
+    "dxc6",
+    "Nxe5"
+  ]
+}

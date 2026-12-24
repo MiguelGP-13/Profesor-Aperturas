@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Guardar Opening â€” Entrenador de Aperturas</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="top-nav">
+    <h1>Entrenador de Aperturas</h1>
+    <nav class="nav-actions">
+      <a href="index.html" class="btn btn-secondary link-btn">Volver al tablero</a>
+    </nav>
+  </header>
+
+  <main class="app-layout">
+    <section class="board-panel" aria-label="Tablero de grabaciÃ³n de apertura">
+      <div class="board-header">
+        <h2>Grabar / Ampliar Apertura</h2>
+        <button id="btn-rec-clear" type="button" class="btn btn-ghost">Limpiar</button>
+      </div>
+
+      <div id="rec-board" class="chessboard" role="grid" aria-label="Tablero 8x8"></div>
+
+      <div class="status-bar">
+        <p id="rec-status" class="status-message" aria-live="polite">
+          Mueve blancas o negras paso a paso para registrar la apertura.
+        </p>
+        <div class="actions-row">
+          <button id="btn-rec-undo" type="button" class="btn btn-secondary">Revertir</button>
+          <button id="btn-rec-truncate" type="button" class="btn btn-ghost hidden">Borrar desde aquÃ­</button>
+          <button id="btn-rec-go-end" type="button" class="btn btn-secondary hidden">Volver al final</button>
+          <button id="btn-rec-save" type="button" class="btn btn-primary">Guardar</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side-panel" aria-label="Apertura y movimientos registrados">
+      <div class="io-controls">
+        <label for="rec-existing-select" class="muted-text">Alargar apertura existente:</label>
+        <select id="rec-existing-select" class="btn btn-secondary full-width-select">
+          <option value="">-- Nueva apertura desde cero --</option>
+        </select>
+
+        <label for="rec-color-select" class="muted-text">Bando de la apertura:</label>
+        <select id="rec-color-select" class="btn btn-secondary full-width-select">
+          <option value="w">Apertura de Blancas</option>
+          <option value="b">Apertura de Negras</option>
+        </select>
+      </div>
+
+      <h2>Secuencia de la apertura</h2>
+      <p class="muted-text">
+        Haz clic en cualquier jugada para ver el tablero en ese punto sin borrar nada. Mientras revisas, no se pueden aÃ±adir piezas; usa <strong>Volver al final</strong> o <strong>Borrar desde aquÃ­</strong>.
+      </p>
+      <div id="rec-moves-list" class="moves-list"></div>
+    </aside>
+  </main>
+
+  <script src="./vendor/chess.min.js"></script>
+  <script type="module" src="./js/recorderView.js"></script>
+</body>
+</html>
