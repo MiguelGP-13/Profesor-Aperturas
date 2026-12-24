@@ -305,21 +305,6 @@ function maybePlayOpponentMove() {
 }
 
 function handleSquareClick(squareName, piece) {
-  const turn = game.getTurn();
-  if (turn !== playerColor) {
-    setStatus(`Ahora le toca a ${getColorName(turn)}.`, "info");
-    return;
-  }
-
-  const compatibleBefore = getCompatibleForPlayer();
-  if (!compatibleBefore.length) {
-    setStatus(
-      `Ya no quedan aperturas activas de ${getColorName(playerColor).toLowerCase()} compatibles. Pulsa Reiniciar.`,
-      "info"
-    );
-    return;
-  }
-
   if (!selectedSquare) {
     if (piece && piece.color === playerColor) {
       selectedSquare = squareName;
@@ -342,11 +327,12 @@ function handleSquareClick(squareName, piece) {
 
   const from = selectedSquare;
   selectedSquare = null;
-  const moved = game.tryMove({ from, to: squareName, promotion: "q" });
+  const previousHistory = game.getHistorySan();
 
+  const moved = game.tryMove({ from, to: squareName, promotion: "q" });
   if (!moved) {
     renderBoard();
-    setStatus("Movimiento ilegal en ajedrez.", "error");
+    setStatus("Esa pieza no puede moverse a esa casilla. Sigue intentándolo.", "error");
     return;
   }
 
@@ -355,10 +341,13 @@ function handleSquareClick(squareName, piece) {
   const stillCompatible = getCompatibleForPlayer(historyAfterPlayer);
 
   if (!stillCompatible.length) {
-    game.undo();
+    game.loadHistory(previousHistory);
+    selectedSquare = null;
     renderBoard();
+    renderMovesHistory();
+    updateActiveBadge();
     setStatus(
-      `La jugada ${moved.san} no encaja con tus aperturas activas de ${getColorName(playerColor).toLowerCase()}.`,
+      `Esa jugada (${moved.san}) no está en ninguna de tus aperturas activas de ${getColorName(playerColor).toLowerCase()}. Se ha revertido.`,
       "error"
     );
     return;
@@ -378,7 +367,7 @@ function handleSquareClick(squareName, piece) {
     );
   } else {
     setStatus(
-      `Jugaste ${moved.san}. No hay más respuestas registradas en este punto para tu repertorio de ${getColorName(playerColor).toLowerCase()}.`,
+      `Jugaste ${moved.san}. No hay más jugadas registradas después en tu repertorio de ${getColorName(playerColor).toLowerCase()}.`,
       "info"
     );
   }
