@@ -1,16 +1,19 @@
 import { createGameState } from "./gameState.js";
-import { buildOpeningObject, normalizeOpeningColor } from "./openings.js";
+import { buildOpeningObject, filterOpeningsByColor, normalizeOpeningColor } from "./openings.js";
 import { createOpeningOnServer, fetchOpeningsFromServer } from "./storage.js";
 
 const PIECE_UNICODE = {
-  w: { k: "â™”", q: "â™•", r: "â™–", b: "â™—", n: "â™˜", p: "â™™" },
-  b: { k: "â™š", q: "â™›", r: "â™œ", b: "â™", n: "â™ž", p: "â™Ÿ" }
+  w: { k: "♔", q: "♕", r: "♖", b: "♗", n: "♘", p: "♙" },
+  b: { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" }
 };
 const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
 
 const elements = {
+  boardTitle: document.getElementById("rec-board-title"),
+  btnColorW: document.getElementById("btn-rec-color-w"),
+  btnColorB: document.getElementById("btn-rec-color-b"),
+  existingLabel: document.getElementById("rec-existing-label"),
   existingSelect: document.getElementById("rec-existing-select"),
-  colorSelect: document.getElementById("rec-color-select"),
   board: document.getElementById("rec-board"),
   status: document.getElementById("rec-status"),
   btnUndo: document.getElementById("btn-rec-undo"),
@@ -23,10 +26,19 @@ const elements = {
 
 const game = createGameState();
 let existingOpenings = [];
+let activeColor = "w";
 let selectedExistingOpening = null;
 let recordedMoves = [];
 let viewIndex = null;
 let selectedSquare = null;
+
+function getColorName(color = activeColor) {
+  return normalizeOpeningColor(color) === "b" ? "Negras" : "Blancas";
+}
+
+function getFilteredOpenings() {
+  return filterOpeningsByColor(existingOpenings, activeColor);
+}
 
 function normalizeName(str) {
   return String(str || "")
@@ -46,6 +58,18 @@ function setStatus(text, type = "normal") {
   if (type === "error" || type === "info") {
     elements.status.classList.add(type);
   }
+}
+
+function updateColorUI() {
+  const isWhite = activeColor === "w";
+  elements.btnColorW.classList.toggle("btn-primary", isWhite);
+  elements.btnColorW.classList.toggle("btn-secondary", !isWhite);
+  elements.btnColorB.classList.toggle("btn-primary", !isWhite);
+  elements.btnColorB.classList.toggle("btn-secondary", isWhite);
+
+  const colorLabel = getColorName(activeColor);
+  elements.boardTitle.textContent = `Grabar / Ampliar Apertura (${colorLabel})`;
+  elements.existingLabel.textContent = `Alargar apertura existente de ${colorLabel}:`;
 }
 
 function syncBoardToCurrentView() {
@@ -98,8 +122,12 @@ function renderBoard() {
   const matrix = game.getBoardMatrix();
   elements.board.innerHTML = "";
 
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < 8; col++) {
+  const isFlipped = activeColor === "b";
+  const rows = isFlipped ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
+
+  for (const row of rows) {
+    const cols = isFlipped ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
+    for (const col of cols) {
       const squareName = `${FILES[col]}${8 - row}`;
       const piece = matrix[row][col];
       const isLight = (row + col) % 2 === 0;
@@ -121,6 +149,7 @@ function renderBoard() {
 }
 
 function refreshAll(statusText = null, statusType = "normal") {
+  updateColorUI();
   syncBoardToCurrentView();
   updateInspectionButtons();
   renderBoard();
@@ -130,19 +159,21 @@ function refreshAll(statusText = null, statusType = "normal") {
     setStatus(statusText, statusType);
   } else if (isInspectingPastMove()) {
     setStatus(
-      `Revisando jugada #${viewIndex + 1} (${recordedMoves[viewIndex]}). Pulsa "Volver al final" para seguir moviendo o "Borrar desde aquÃ­" para cortar.`,
+      `Revisando jugada #${viewIndex + 1} (${recordedMoves[viewIndex]}). Pulsa "Volver al final" para seguir moviendo o "Borrar desde aquí" para cortar.`,
       "info"
     );
   } else {
     const turnLabel = game.getTurn() === "w" ? "Blancas" : "Negras";
-    setStatus(`Al final de la secuencia (${recordedMoves.length} jugadas). Turno: ${turnLabel}.`);
+    setStatus(
+      `Bando: ${getColorName(activeColor)} · Al final (${recordedMoves.length} jugadas). Turno: ${turnLabel}.`
+    );
   }
 }
 
 function handleInspectMove(idx) {
   if (idx === recordedMoves.length - 1) {
     viewIndex = null;
-    refreshAll("Viendo la apertura completa hasta su Ãºltima jugada.", "info");
+    refreshAll("Viendo la apertura completa hasta su última jugada.", "info");
     return;
   }
 
@@ -152,7 +183,7 @@ function handleInspectMove(idx) {
 
 function handleGoToEnd() {
   viewIndex = null;
-  refreshAll("Has vuelto al final de la apertura. Ya puedes seguir aÃ±adiendo movimientos.", "info");
+  refreshAll("Has vuelto al final de la apertura. Ya puedes seguir añadiendo movimientos.", "info");
 }
 
 function handleTruncateFromHere() {
@@ -160,7 +191,7 @@ function handleTruncateFromHere() {
   recordedMoves = recordedMoves.slice(0, viewIndex + 1);
   viewIndex = null;
   refreshAll(
-    `Se borraron las jugadas posteriores. Quedan ${recordedMoves.length} jugadas; puedes continuar desde aquÃ­.`,
+    `Se borraron las jugadas posteriores. Quedan ${recordedMoves.length} jugadas; puedes continuar desde aquí.`,
     "info"
   );
 }
@@ -168,7 +199,7 @@ function handleTruncateFromHere() {
 function handleSquareClick(squareName, piece) {
   if (isInspectingPastMove()) {
     setStatus(
-      "EstÃ¡s revisando una jugada anterior. Pulsa 'Volver al final' para seguir moviendo.",
+      "Estás revisando una jugada anterior. Pulsa 'Volver al final' para seguir moviendo.",
       "info"
     );
     return;
@@ -235,28 +266,31 @@ function handleUndo() {
 function handleClear() {
   selectedExistingOpening = null;
   elements.existingSelect.value = "";
-  elements.colorSelect.value = "w";
   recordedMoves = [];
   viewIndex = null;
-  refreshAll("Tablero limpio para una nueva apertura. Empiezan las blancas.", "info");
+  refreshAll(
+    `Tablero limpio para una nueva apertura de ${getColorName(activeColor).toLowerCase()}. Empiezan las blancas.`,
+    "info"
+  );
 }
 
 function handleExistingSelectChange() {
   const chosenId = elements.existingSelect.value;
   if (!chosenId) {
     selectedExistingOpening = null;
-    elements.colorSelect.value = "w";
     recordedMoves = [];
     viewIndex = null;
-    refreshAll("Nueva apertura desde cero. Empiezan las blancas.", "info");
+    refreshAll(
+      `Nueva apertura de ${getColorName(activeColor).toLowerCase()} desde cero. Empiezan las blancas.`,
+      "info"
+    );
     return;
   }
 
-  const found = existingOpenings.find((op) => op.id === chosenId);
+  const found = getFilteredOpenings().find((op) => op.id === chosenId);
   if (!found) return;
 
   selectedExistingOpening = found;
-  elements.colorSelect.value = normalizeOpeningColor(found.color);
   recordedMoves = [...found.moves];
   viewIndex = null;
   refreshAll(
@@ -265,18 +299,48 @@ function handleExistingSelectChange() {
   );
 }
 
+function handleSelectColor(newColor) {
+  const normalized = normalizeOpeningColor(newColor);
+  if (activeColor === normalized) return;
+
+  activeColor = normalized;
+
+  if (selectedExistingOpening && normalizeOpeningColor(selectedExistingOpening.color) !== activeColor) {
+    selectedExistingOpening = null;
+    recordedMoves = [];
+    viewIndex = null;
+  }
+
+  const validSelectedId =
+    selectedExistingOpening && normalizeOpeningColor(selectedExistingOpening.color) === activeColor
+      ? selectedExistingOpening.id
+      : "";
+
+  populateExistingSelect(validSelectedId);
+  refreshAll(
+    `Bando cambiado a ${getColorName(activeColor)}. Solo se muestran aperturas de ${getColorName(activeColor).toLowerCase()}.`,
+    "info"
+  );
+}
+
 async function handleSave() {
-  const defaultName = selectedExistingOpening ? selectedExistingOpening.nombre : "";
-  const nombre = window.prompt("Â¿CÃ³mo quieres llamar a esta apertura?", defaultName);
+  const defaultName =
+    selectedExistingOpening && normalizeOpeningColor(selectedExistingOpening.color) === activeColor
+      ? selectedExistingOpening.nombre
+      : "";
+  const nombre = window.prompt(
+    `¿Cómo quieres llamar a esta apertura de ${getColorName(activeColor).toLowerCase()}?`,
+    defaultName
+  );
   if (nombre === null) return;
 
-  const chosenColor = normalizeOpeningColor(elements.colorSelect.value);
   const isSameAsExisting =
     selectedExistingOpening &&
+    normalizeOpeningColor(selectedExistingOpening.color) === activeColor &&
     normalizeName(nombre) === normalizeName(selectedExistingOpening.nombre);
 
   const targetId = isSameAsExisting ? selectedExistingOpening.id : null;
-  const built = buildOpeningObject(nombre, recordedMoves, targetId, chosenColor);
+  const built = buildOpeningObject(nombre, recordedMoves, targetId, activeColor);
   if (!built.valid) {
     setStatus(built.error, "error");
     return;
@@ -295,26 +359,33 @@ async function handleSave() {
     } else {
       existingOpenings.push(saved);
     }
-    populateExistingSelect(saved.id);
-    selectedExistingOpening = saved;
-    elements.colorSelect.value = normalizeOpeningColor(saved.color);
 
-    setStatus(`Guardada "${saved.nombre}" en openings/${saved.id}.json.`, "info");
+    activeColor = normalizeOpeningColor(saved.color);
+    selectedExistingOpening = saved;
+    populateExistingSelect(saved.id);
+
+    refreshAll(
+      `Guardada "${saved.nombre}" (${getColorName(activeColor)}) en openings/${saved.id}.json.`,
+      "info"
+    );
   } catch (err) {
     setStatus(err.message || "Error al guardar la apertura.", "error");
   }
 }
 
 function populateExistingSelect(selectId = "") {
+  const filtered = getFilteredOpenings();
   elements.existingSelect.innerHTML = '<option value="">-- Nueva apertura desde cero --</option>';
-  for (const op of existingOpenings) {
+
+  for (const op of filtered) {
     const opt = document.createElement("option");
     opt.value = op.id;
-    const colorTag = normalizeOpeningColor(op.color) === "b" ? "Negras" : "Blancas";
-    opt.textContent = `${op.nombre} [${colorTag}] (${op.moves.length} jugadas)`;
+    opt.textContent = `${op.nombre} (${op.moves.length} jugadas)`;
     elements.existingSelect.appendChild(opt);
   }
-  elements.existingSelect.value = selectId;
+
+  const existsInFiltered = filtered.some((op) => op.id === selectId);
+  elements.existingSelect.value = existsInFiltered ? selectId : "";
 }
 
 async function loadExistingOpenings() {
@@ -322,10 +393,12 @@ async function loadExistingOpenings() {
     existingOpenings = await fetchOpeningsFromServer();
     populateExistingSelect();
   } catch {
-    // Si no estÃ¡ disponible el servidor, sigue funcionando para grabar nuevas lÃ­neas
+    // Si no está disponible el servidor, sigue funcionando para grabar nuevas líneas
   }
 }
 
+elements.btnColorW.addEventListener("click", () => handleSelectColor("w"));
+elements.btnColorB.addEventListener("click", () => handleSelectColor("b"));
 elements.btnUndo.addEventListener("click", handleUndo);
 elements.btnTruncate.addEventListener("click", handleTruncateFromHere);
 elements.btnGoEnd.addEventListener("click", handleGoToEnd);

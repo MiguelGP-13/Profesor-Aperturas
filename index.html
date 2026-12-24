@@ -15,7 +15,7 @@
         <button id="btn-color-b" type="button" class="btn btn-secondary color-pill">Negras</button>
       </div>
       <a href="recorder.html" class="btn btn-secondary link-btn">Guardar Opening</a>
-      <a href="config.html" class="btn btn-secondary link-btn">ConfiguraciÃ³n</a>
+      <button id="btn-open-config" type="button" class="btn btn-secondary">Configuración</button>
     </nav>
   </header>
 
@@ -38,14 +38,29 @@
       </div>
     </section>
 
-    <aside class="side-panel" aria-label="Historial y aperturas compatibles">
+    <aside class="side-panel" aria-label="Historial de la partida">
       <h2>Historial de la partida</h2>
       <ol id="moves-list" class="moves-list"></ol>
-
-      <h3>Aperturas compatibles</h3>
-      <ul id="compatible-list" class="compatible-list"></ul>
     </aside>
   </main>
+
+  <div id="config-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="config-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="config-modal-title">Configuración de Aperturas</h2>
+        <button id="btn-close-config" type="button" class="btn btn-ghost">Cerrar</button>
+      </div>
+
+      <div class="io-controls">
+        <button id="btn-export-json" type="button" class="btn btn-secondary">Exportar JSON</button>
+        <label for="import-json-input" class="btn btn-secondary link-btn">Importar JSON</label>
+        <input id="import-json-input" type="file" accept=".json,application/json" class="hidden" />
+      </div>
+
+      <p id="config-status" class="status-message" aria-live="polite"></p>
+      <ul id="config-openings-list" class="config-openings-list"></ul>
+    </div>
+  </div>
 
   <script src="./vendor/chess.min.js"></script>
   <script type="module" src="./js/app.js"></script>

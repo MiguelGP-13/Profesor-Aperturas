@@ -7,18 +7,22 @@ import {
   validateOpeningsData
 } from "./openings.js";
 import {
+  deleteOpeningOnServer,
+  exportOpeningsToJsonFile,
   fetchOpeningsFromServer,
   loadGameHistoryFromStorage,
   loadOpeningsFromStorage,
   loadPlayerColorFromStorage,
+  readJsonFile,
   saveGameHistoryToStorage,
   saveOpeningsToStorage,
-  savePlayerColorToStorage
+  savePlayerColorToStorage,
+  updateOpeningActiveOnServer
 } from "./storage.js";
 
 const PIECE_UNICODE = {
-  w: { k: "â™”", q: "â™•", r: "â™–", b: "â™—", n: "â™˜", p: "â™™" },
-  b: { k: "â™š", q: "â™›", r: "â™œ", b: "â™", n: "â™ž", p: "â™Ÿ" }
+  w: { k: "♔", q: "♕", r: "♖", b: "♗", n: "♘", p: "♙" },
+  b: { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" }
 };
 const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
 
@@ -26,14 +30,20 @@ const elements = {
   boardTitle: document.getElementById("board-title"),
   btnColorW: document.getElementById("btn-color-w"),
   btnColorB: document.getElementById("btn-color-b"),
+  btnOpenConfig: document.getElementById("btn-open-config"),
+  btnCloseConfig: document.getElementById("btn-close-config"),
+  configModal: document.getElementById("config-modal"),
+  configStatus: document.getElementById("config-status"),
+  configOpeningsList: document.getElementById("config-openings-list"),
+  btnExportJson: document.getElementById("btn-export-json"),
+  importJsonInput: document.getElementById("import-json-input"),
   board: document.getElementById("board"),
   statusMessage: document.getElementById("status-message"),
   hintBox: document.getElementById("hint-box"),
   btnHint: document.getElementById("btn-hint"),
   btnReset: document.getElementById("btn-reset"),
   activeCountBadge: document.getElementById("active-count-badge"),
-  movesList: document.getElementById("moves-list"),
-  compatibleList: document.getElementById("compatible-list")
+  movesList: document.getElementById("moves-list")
 };
 
 const game = createGameState();
@@ -58,6 +68,14 @@ function setStatus(text, type = "normal") {
   }
 }
 
+function setConfigStatus(text, type = "normal") {
+  elements.configStatus.textContent = text;
+  elements.configStatus.classList.remove("error", "info");
+  if (type === "error" || type === "info") {
+    elements.configStatus.classList.add(type);
+  }
+}
+
 function clearHint() {
   hintSquares = new Set();
   elements.hintBox.classList.add("hidden");
@@ -75,6 +93,14 @@ function updateColorControls() {
 
 function getCompatibleForPlayer(historySan = game.getHistorySan()) {
   return getCompatibleOpenings(openings, historySan, playerColor);
+}
+
+function updateActiveBadge(compatible = getCompatibleForPlayer()) {
+  const colorOpeningsCount = openings.filter(
+    (op) => op.activa !== false && normalizeOpeningColor(op.color) === playerColor
+  ).length;
+  elements.activeCountBadge.textContent =
+    `${getColorName(playerColor)}: ${compatible.length} compatibles / ${colorOpeningsCount} activas`;
 }
 
 function renderBoard() {
@@ -126,27 +152,137 @@ function renderMovesHistory() {
   }
 }
 
-function renderCompatibleOpenings(compatible) {
-  elements.compatibleList.innerHTML = "";
-  const colorOpeningsCount = openings.filter(
-    (op) => op.activa !== false && normalizeOpeningColor(op.color) === playerColor
-  ).length;
+function renderConfigList() {
+  elements.configOpeningsList.innerHTML = "";
 
-  elements.activeCountBadge.textContent =
-    `${getColorName(playerColor)}: ${compatible.length} compatibles / ${colorOpeningsCount} activas`;
-
-  if (!compatible.length) {
-    const li = document.createElement("li");
-    li.className = "muted-text";
-    li.textContent = `No hay aperturas activas de ${getColorName(playerColor).toLowerCase()} compatibles con esta posiciÃ³n.`;
-    elements.compatibleList.appendChild(li);
+  if (!openings.length) {
+    elements.configOpeningsList.innerHTML = '<li class="muted-text">No hay aperturas cargadas.</li>';
     return;
   }
 
-  for (const op of compatible) {
+  for (const opening of openings) {
     const li = document.createElement("li");
-    li.textContent = `${op.nombre} (${op.moves.join(" ")})`;
-    elements.compatibleList.appendChild(li);
+    li.className = "config-opening-item";
+
+    const label = document.createElement("label");
+    label.className = "toggle-row";
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = opening.activa !== false;
+    checkbox.addEventListener("change", () => handleToggleOpening(opening.id, checkbox.checked));
+
+    const info = document.createElement("span");
+    info.className = "toggle-info";
+
+    const title = document.createElement("strong");
+    title.textContent = opening.nombre;
+
+    const meta = document.createElement("small");
+    const colorLabel = getColorName(normalizeOpeningColor(opening.color));
+    meta.textContent = `${colorLabel} · ${opening.moves.length} jugadas`;
+
+    info.appendChild(title);
+    info.appendChild(meta);
+
+    label.appendChild(checkbox);
+    label.appendChild(info);
+
+    const deleteBtn = document.createElement("button");
+    deleteBtn.type = "button";
+    deleteBtn.className = "btn btn-danger";
+    deleteBtn.textContent = "Borrar";
+    deleteBtn.addEventListener("click", () => handleDeleteOpening(opening));
+
+    li.appendChild(label);
+    li.appendChild(deleteBtn);
+    elements.configOpeningsList.appendChild(li);
+  }
+}
+
+function openConfigModal() {
+  renderConfigList();
+  setConfigStatus(`Total de aperturas: ${openings.length}.`, "info");
+  elements.configModal.classList.remove("hidden");
+}
+
+function closeConfigModal() {
+  elements.configModal.classList.add("hidden");
+  updateActiveBadge();
+}
+
+async function handleToggleOpening(openingId, isActive) {
+  const target = openings.find((op) => op.id === openingId);
+  if (!target) return;
+
+  target.activa = isActive;
+  saveOpeningsToStorage(openings);
+  updateActiveBadge();
+
+  try {
+    await updateOpeningActiveOnServer(openingId, isActive);
+    setConfigStatus(
+      `"${target.nombre}" ${isActive ? "activada" : "desactivada"} y guardada en openings/.`,
+      "info"
+    );
+  } catch {
+    setConfigStatus(
+      `"${target.nombre}" ${isActive ? "activada" : "desactivada"} en el navegador.`,
+      "info"
+    );
+  }
+}
+
+async function handleDeleteOpening(opening) {
+  const confirmed = window.confirm(
+    `¿Seguro que quieres borrar "${opening.nombre}" (${getColorName(normalizeOpeningColor(opening.color))})?`
+  );
+  if (!confirmed) return;
+
+  try {
+    await deleteOpeningOnServer(opening.id);
+    openings = openings.filter((op) => op.id !== opening.id);
+    saveOpeningsToStorage(openings);
+    renderConfigList();
+    updateActiveBadge();
+    setConfigStatus(`Apertura "${opening.nombre}" borrada.`, "info");
+  } catch (err) {
+    setConfigStatus(err.message || "No se pudo borrar la apertura.", "error");
+  }
+}
+
+function handleExportJson() {
+  exportOpeningsToJsonFile(openings);
+  setConfigStatus("Repertorio exportado a JSON.", "info");
+}
+
+async function handleImportJson(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+
+  try {
+    const parsed = await readJsonFile(file);
+    const listToValidate = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.openings)
+        ? parsed.openings
+        : null;
+
+    const validation = validateOpeningsData(listToValidate);
+    if (!validation.valid) {
+      setConfigStatus(validation.error, "error");
+      return;
+    }
+
+    openings = validation.openings;
+    saveOpeningsToStorage(openings);
+    renderConfigList();
+    updateActiveBadge();
+    setConfigStatus(`Importadas ${openings.length} aperturas.`, "info");
+  } catch (err) {
+    setConfigStatus(err.message, "error");
+  } finally {
+    event.target.value = "";
   }
 }
 
@@ -233,7 +369,7 @@ function handleSquareClick(squareName, piece) {
 
   renderBoard();
   renderMovesHistory();
-  renderCompatibleOpenings(getCompatibleForPlayer());
+  updateActiveBadge();
 
   if (opponentMove) {
     setStatus(
@@ -242,7 +378,7 @@ function handleSquareClick(squareName, piece) {
     );
   } else {
     setStatus(
-      `Jugaste ${moved.san}. No hay mÃ¡s respuestas registradas en este punto para tu repertorio de ${getColorName(playerColor).toLowerCase()}.`,
+      `Jugaste ${moved.san}. No hay más respuestas registradas en este punto para tu repertorio de ${getColorName(playerColor).toLowerCase()}.`,
       "info"
     );
   }
@@ -259,7 +395,7 @@ function handleHint() {
   const suggestions = getSuggestedMoves(compatible, game.getHistorySan());
 
   if (!suggestions.length) {
-    setStatus(`No hay sugerencias disponibles para ${getColorName(playerColor)} en esta posiciÃ³n.`, "info");
+    setStatus(`No hay sugerencias disponibles para ${getColorName(playerColor)} en esta posición.`, "info");
     return;
   }
 
@@ -284,7 +420,7 @@ function startNewSession(customStatus = null) {
   const autoMove = maybePlayOpponentMove();
   renderBoard();
   renderMovesHistory();
-  renderCompatibleOpenings(getCompatibleForPlayer());
+  updateActiveBadge();
 
   if (customStatus) {
     setStatus(customStatus, "info");
@@ -292,7 +428,7 @@ function startNewSession(customStatus = null) {
     if (autoMove) {
       setStatus(`Juegas con Negras. Las blancas abrieron con ${autoMove}. Tu turno.`, "info");
     } else {
-      setStatus("Juegas con Negras. No hay aperturas activas de negras para abrir automÃ¡ticamente.", "info");
+      setStatus("Juegas con Negras. No hay aperturas activas de negras para abrir automáticamente.", "info");
     }
   } else {
     setStatus("Juegas con Blancas. Realiza tu primera jugada.");
@@ -319,7 +455,7 @@ async function initApp() {
       saveOpeningsToStorage(openings);
     }
   } catch {
-    // Fallback a localStorage si no estÃ¡ corriendo el servidor
+    // Fallback a localStorage si no está corriendo el servidor
   }
 
   if (!openings.length) {
@@ -332,8 +468,8 @@ async function initApp() {
 
   if (!openings.length) {
     renderBoard();
-    renderCompatibleOpenings([]);
-    setStatus("No hay aperturas cargadas. Ve a Guardar Opening o ConfiguraciÃ³n.", "error");
+    updateActiveBadge([]);
+    setStatus("No hay aperturas cargadas. Ve a Guardar Opening o Configuración.", "error");
     return;
   }
 
@@ -346,8 +482,8 @@ async function initApp() {
       }
       renderBoard();
       renderMovesHistory();
-      renderCompatibleOpenings(getCompatibleForPlayer());
-      setStatus(`Partida restaurada (${getColorName(playerColor)}). ContinÃºa jugando.`, "info");
+      updateActiveBadge();
+      setStatus(`Partida restaurada (${getColorName(playerColor)}). Continúa jugando.`, "info");
       return;
     }
   }
@@ -357,6 +493,13 @@ async function initApp() {
 
 elements.btnColorW.addEventListener("click", () => handleSelectColor("w"));
 elements.btnColorB.addEventListener("click", () => handleSelectColor("b"));
+elements.btnOpenConfig.addEventListener("click", openConfigModal);
+elements.btnCloseConfig.addEventListener("click", closeConfigModal);
+elements.configModal.addEventListener("click", (event) => {
+  if (event.target === elements.configModal) closeConfigModal();
+});
+elements.btnExportJson.addEventListener("click", handleExportJson);
+elements.importJsonInput.addEventListener("change", handleImportJson);
 elements.btnHint.addEventListener("click", handleHint);
 elements.btnReset.addEventListener("click", () => startNewSession("Partida reiniciada."));
 
