@@ -2,6 +2,12 @@
 
 Aplicación local-first para practicar aperturas de ajedrez con soporte para **Blancas** y **Negras**, grabación/ampliación de repertorio y gestión de aperturas activas o borrado desde un modal de configuración.
 
+Para lanzar la app se debe ejecutar:
+```sh
+python .\server.py
+```
+Despues abrir http://localhost:8080
+
 ## Estructura principal del proyecto
 
 * `index.html`: tablero principal, selector de bando (**Blancas / Negras**), acceso a **Guardar Opening**, botón de **Configuración** (modal), historial de jugadas y botón **Reiniciar**.
