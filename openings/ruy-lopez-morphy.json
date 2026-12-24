@@ -1,0 +1,13 @@
+{
+  "activa": false,
+  "moves": [
+    "e4",
+    "e5",
+    "Nf3",
+    "Nc6",
+    "Bb5",
+    "a6"
+  ],
+  "nombre": "Ruy LÃ³pez (Defensa Morphy)",
+  "id": "ruy-lopez-morphy"
+}
